@@ -1,61 +1,93 @@
 #!/usr/bin/env python3
 """
-Oyente de latidos (dead-man's switch) — servidor propio, sin dependencias.
+NetWatch · oyente de latidos (servidor propio, sin dependencias).
 
-Los teléfonos/equipos de cada lugar llaman cada ~60 s:
-    GET  https://TU-SERVIDOR/beat/<TOKEN>/<lugar>?gap=<seg>
-Si pasan más de GRACE_S segundos sin latido, te avisa (ntfy y/o Telegram).
-Cuando vuelven los latidos, te avisa que volvió y cuánto duró.
+Cada dispositivo vigilante (la app Android) llama:
+  GET /beat/<TOKEN>/<lugar>?ms=&bat=&plug=&gap=      latido cada ~30 s
+  GET /event/<TOKEN>/<lugar>?diag=&since=&bat=&plug= el teléfono vio el corte y avisa por datos móviles
+Si el servidor deja de oír latidos GRACE_S segundos, avisa por Telegram.
+Panel y bot:
+  GET /api/<TOKEN>/state     JSON para el panel web (CORS abierto, protegido por el token)
+  GET /status/<TOKEN>        panel mínimo HTML
+  GET /test/<TOKEN>          aviso de prueba
+  Bot de Telegram: /estado /panel /ayuda   (solo responde a TG_CHAT)
 
 Variables de entorno:
-  TOKEN         (obligatoria) secreto compartido con la app; va en la URL
-  GRACE_S       segundos sin latido para declarar corte (def. 150)
-  CHECK_EVERY_S cada cuánto revisa (def. 10)
-  NTFY_TOPIC    tema de ntfy.sh para el push a tu celular   (opcional)
-  NTFY_URL      servidor ntfy (def. https://ntfy.sh; sirve uno propio)
-  TG_TOKEN, TG_CHAT   Telegram (opcional)
-  TZ_OFFSET_H   zona horaria para las horas del aviso (def. -5)
-  DATA_DIR      carpeta para guardar estado (def. ./datos)
-  PORT          (Render lo define)
+  TOKEN (obligatoria, >=16)   GRACE_S (def. 90)      CHECK_EVERY_S (def. 5)
+  TG_TOKEN, TG_CHAT           PANEL_URL (botón «Ver panel»; opcional)
+  TZ_OFFSET_H (def. -5)       DATA_DIR  PORT
 """
 import hmac, json, os, threading, time
 from datetime import datetime, timedelta, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from html import escape
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 import urllib.request
 
 TOKEN = os.environ.get("TOKEN", "")
-GRACE = int(os.environ.get("GRACE_S", "150"))
-EVERY = float(os.environ.get("CHECK_EVERY_S", "10"))
-NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "")
-NTFY_URL = os.environ.get("NTFY_URL", "https://ntfy.sh").rstrip("/")
+GRACE = int(os.environ.get("GRACE_S", "90"))
+EVERY = float(os.environ.get("CHECK_EVERY_S", "5"))
 TG_TOKEN = os.environ.get("TG_TOKEN", "")
 TG_CHAT = os.environ.get("TG_CHAT", "")
+TG_API = os.environ.get("TG_API", "https://api.telegram.org").rstrip("/")
+PANEL_URL = os.environ.get("PANEL_URL", "").rstrip("/")
 TZ = timezone(timedelta(hours=float(os.environ.get("TZ_OFFSET_H", "-5"))))
 DATA_DIR = os.environ.get("DATA_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "datos"))
 STATE_FILE = os.path.join(DATA_DIR, "estado.json")
+LAT_KEEP = 2880          # ~24 h a un latido cada 30 s
+HIST_KEEP = 200
 
-lock = threading.Lock()
-sites = {}      # lugar -> {"last": ts, "down_since": ts|None, "alerted": bool, "beats": n, "hist": [[ini, fin], ...]}
-pending = []    # avisos que no pudieron salir: [titulo, texto, intentos]
+lock = threading.RLock()
+sites = {}
+pending = []             # avisos que no salieron: [html, intentos]
+_last_save = 0.0
+
+CAUSAS = {
+    "LAN": ("El teléfono perdió el router",
+            "WiFi caído, router apagado o corte de luz en el lugar.",
+            ["Mira si el router tiene luz y energía.", "Reinícialo (30 s apagado).",
+             "Si hay luz y sigue igual, el problema es la red local."]),
+    "ISP": ("Hay router, pero no sale a internet",
+            "Falla del proveedor, del módem/ONT o de la línea.",
+            ["Reinicia módem/ONT y router (30 s apagados).", "Revisa las luces WAN/PON/Internet del módem.",
+             "Si no vuelve, llama al proveedor con la hora del corte."]),
+    "DNS": ("Hay internet, pero falla el DNS",
+            "Las páginas no resuelven aunque la conexión existe.",
+            ["Cambia el DNS del router a 1.1.1.1 y 8.8.8.8."]),
+    "SILENCIO": ("Dejaron de llegar señales del lugar",
+                 "Puede ser el internet, un corte de luz, el router o el teléfono apagado.",
+                 ["Pregunta si hay luz en el lugar.", "Revisa que el teléfono esté encendido y enchufado.",
+                  "Si el teléfono tiene SIM, espera: puede enviar el diagnóstico exacto."]),
+}
 
 
-def hora(ts):
-    return datetime.fromtimestamp(ts, TZ).strftime("%d/%m %H:%M")
+# ------------------------------------------------------------------ utilidades
+def hora(ts, fecha=False):
+    return datetime.fromtimestamp(ts, TZ).strftime("%d/%m %H:%M" if fecha else "%H:%M")
 
 
 def dur(s):
-    s = int(s)
+    s = int(max(0, s))
     h, r = divmod(s, 3600)
     m, sec = divmod(r, 60)
     return f"{h} h {m} min" if h else (f"{m} min {sec} s" if m else f"{sec} s")
 
 
-def save():
+def num(q, key, cast=float, default=None):
+    try:
+        return cast(q.get(key, [""])[0])
+    except (ValueError, IndexError):
+        return default
+
+
+def save(force=False):
+    global _last_save
+    if not force and time.time() - _last_save < 60:
+        return
+    _last_save = time.time()
     try:
         os.makedirs(DATA_DIR, exist_ok=True)
-        with open(STATE_FILE, "w", encoding="utf-8") as f:
+        with lock, open(STATE_FILE, "w", encoding="utf-8") as f:
             json.dump(sites, f)
     except OSError:
         pass
@@ -69,37 +101,186 @@ def load():
         pass
 
 
-def _post(url, payload):
-    req = urllib.request.Request(url, data=json.dumps(payload).encode(),
+def overlap(a, b, w0, w1):
+    return max(0.0, min(b, w1) - max(a, w0))
+
+
+def uptime(s, window, now):
+    start = max(now - window, s.get("first", now))
+    span = now - start
+    if span <= 0:
+        return 100.0
+    down = sum(overlap(h[0], h[1], start, now) for h in s["hist"])
+    if s["alerted"] and s["down_since"]:
+        down += overlap(s["down_since"], now, start, now)
+    return round(100 * (1 - min(down, span) / span), 2)
+
+
+def disp(s, window, now):
+    """Texto de disponibilidad; con menos de 1 h de datos aún no es representativa."""
+    return f"{uptime(s, window, now)} %" if now - s.get("first", now) >= 3600 else "calculando…"
+
+
+def outages_since(s, t0, now):
+    n = sum(1 for h in s["hist"] if h[1] >= t0)
+    return n + (1 if s["alerted"] else 0)
+
+
+def is_down(s, now):
+    return s["alerted"] or now - s["last"] > GRACE
+
+
+# ------------------------------------------------------------------ Telegram
+def tg(method, payload, timeout=15):
+    req = urllib.request.Request(f"{TG_API}/bot{TG_TOKEN}/{method}", data=json.dumps(payload).encode(),
                                  headers={"Content-Type": "application/json; charset=utf-8"})
-    with urllib.request.urlopen(req, timeout=10) as r:
-        return 200 <= r.status < 300
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode())
 
 
-def send(title, text):
-    """True si al menos un canal lo aceptó (o si no hay canales configurados, se imprime)."""
-    ok, any_channel = False, False
-    if NTFY_TOPIC:
-        any_channel = True
-        try:
-            ok |= _post(NTFY_URL + "/", {"topic": NTFY_TOPIC, "title": title, "message": text,
-                                          "priority": 4, "tags": ["warning"]})
-        except Exception as e:
-            print("ntfy falló:", e, flush=True)
-    if TG_TOKEN and TG_CHAT:
-        any_channel = True
-        try:
-            ok |= _post(f"https://api.telegram.org/bot{TG_TOKEN}/sendMessage",
-                        {"chat_id": TG_CHAT, "text": f"{title}\n{text}"})
-        except Exception as e:
-            print("telegram falló:", e, flush=True)
-    print(f"[AVISO] {title} — {text}", flush=True)
-    return ok if any_channel else True
+def panel_link():
+    if not PANEL_URL:
+        return None
+    return f"{PANEL_URL}/#t={TOKEN}"
 
 
-def enqueue(title, text):
-    if not send(title, text):
-        pending.append([title, text, 1])
+def send(html, button=True, chat=None):
+    if not (TG_TOKEN and (chat or TG_CHAT)):
+        print("[AVISO sin Telegram]", html, flush=True)
+        return True
+    body = {"chat_id": chat or TG_CHAT, "text": html, "parse_mode": "HTML", "disable_web_page_preview": True}
+    link = panel_link()
+    if button and link:
+        body["reply_markup"] = {"inline_keyboard": [[{"text": "📊 Abrir panel", "url": link}]]}
+    try:
+        return bool(tg("sendMessage", body).get("ok"))
+    except Exception as e:
+        print("telegram falló:", e, flush=True)
+        return False
+
+
+flush_lock = threading.Lock()
+
+
+def flush():
+    """Envía los avisos en cola (fuera del cerrojo de estado) y reintenta los que fallaron."""
+    if not flush_lock.acquire(blocking=False):
+        return
+    try:
+        for p in list(pending):
+            if send(p[0]) or p[1] >= 30:
+                pending.remove(p)
+            else:
+                p[1] += 1
+    finally:
+        flush_lock.release()
+
+
+def enqueue(html):
+    pending.append([html, 0])
+    threading.Thread(target=flush, daemon=True).start()
+
+
+def msg_down(name, s, diag, desde):
+    titulo, detalle, pasos = CAUSAS.get(diag, CAUSAS["SILENCIO"])
+    info = s.get("info", {})
+    lineas = [f"🔴 <b>Sin internet · {escape(name)}</b>", "",
+              f"<b>{escape(titulo)}</b>", escape(detalle), "",
+              f"🕐 Desde las <b>{hora(desde)}</b> (hace {dur(time.time() - desde)})"]
+    if info.get("bat") is not None:
+        modo = "enchufado" if info.get("plug") else "<b>con batería</b>"
+        lineas.append(f"🔋 Teléfono vigilante: {int(info['bat'])} % · {modo}")
+        if info.get("plug") == 0 and diag in ("LAN", "SILENCIO"):
+            lineas.append("⚡ El teléfono pasó a batería: es probable que se fuera la luz.")
+    lineas += ["", "<b>Qué hacer</b>"] + [f"{i}. {escape(p)}" for i, p in enumerate(pasos, 1)]
+    return "\n".join(lineas)
+
+
+def msg_up(name, s, ini, fin, diag):
+    now = time.time()
+    titulo = CAUSAS.get(diag or "SILENCIO", CAUSAS["SILENCIO"])[0]
+    hoy = now - 86400
+    return "\n".join([
+        f"🟢 <b>Internet restablecido · {escape(name)}</b>", "",
+        f"⏱ Duración del corte: <b>{dur(fin - ini)}</b>",
+        f"🕐 {hora(ini)} → {hora(fin)}",
+        f"🔎 Causa: {escape(titulo)}", "",
+        f"📈 Disponibilidad 24 h: <b>{disp(s, 86400, now)}</b> · 7 días: {disp(s, 7 * 86400, now)}",
+        f"📉 Cortes en 24 h: {outages_since(s, hoy, now)}",
+    ])
+
+
+def msg_estado():
+    now = time.time()
+    if not sites:
+        return "ℹ️ Aún no hay dispositivos conectados. Instala NetWatch y pega la URL del oyente."
+    out = ["📡 <b>Estado de tus lugares</b>", ""]
+    for name, s in sorted(sites.items()):
+        info = s.get("info", {})
+        if is_down(s, now):
+            desde = s["down_since"] or s["last"]
+            out.append(f"🔴 <b>{escape(name)}</b> · sin internet desde las {hora(desde)} ({dur(now - desde)})")
+        else:
+            ms = f" · {int(info['ms'])} ms" if info.get("ms") is not None else ""
+            out.append(f"🟢 <b>{escape(name)}</b> · en línea{ms} · último latido hace {dur(now - s['last'])}")
+        out.append(f"      Disponibilidad 24 h: {disp(s, 86400, now)} · 7 d: {disp(s, 7 * 86400, now)}")
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------ lógica
+def new_site(now):
+    return {"first": now, "last": now, "beats": 0, "down_since": None, "alerted": False, "cause": None,
+            "info": {}, "hist": [], "lat": []}
+
+
+def touch_info(s, q):
+    for k, cast in (("ms", float), ("bat", float), ("plug", int)):
+        v = num(q, k, cast)
+        if v is not None:
+            s["info"][k] = v
+
+
+def beat(name, q):
+    now = time.time()
+    gap = num(q, "gap", float, 0) or 0
+    with lock:
+        s = sites.setdefault(name, new_site(now))
+        s["last"] = now
+        s["beats"] += 1
+        touch_info(s, q)
+        if "ms" in s["info"]:
+            s["lat"].append([int(now), round(s["info"]["ms"])])
+            del s["lat"][:-LAT_KEEP]
+        if s["alerted"] and s["down_since"]:
+            ini, diag = s["down_since"], s["cause"]
+            s["hist"] = ([[ini, now, diag]] + s["hist"])[:HIST_KEEP]
+            s["alerted"], s["down_since"], s["cause"] = False, None, None
+            enqueue(msg_up(name, s, ini, now, diag))
+            save(True)
+        elif gap > GRACE:          # el servidor durmió/reinició durante el corte: lo cuenta la app
+            ini = now - gap
+            s["hist"] = ([[ini, now, "SILENCIO"]] + s["hist"])[:HIST_KEEP]
+            enqueue(msg_up(name, s, ini, now, "SILENCIO"))
+            save(True)
+        else:
+            save()
+
+
+def event(name, q):
+    """El teléfono detectó el corte y lo avisa por datos móviles (sin esperar el plazo)."""
+    now = time.time()
+    diag = (q.get("diag", ["ISP"])[0] or "ISP").upper()
+    diag = diag if diag in CAUSAS else "ISP"
+    since = num(q, "since", float, now) or now
+    with lock:
+        s = sites.setdefault(name, new_site(now))
+        touch_info(s, q)
+        if s["alerted"]:
+            s["cause"] = diag          # ya avisado por silencio: afina la causa para el aviso de recuperación
+        else:
+            s["alerted"], s["down_since"], s["cause"] = True, min(since, now), diag
+            enqueue(msg_down(name, s, diag, s["down_since"]))
+        save(True)
 
 
 def watcher():
@@ -109,55 +290,65 @@ def watcher():
         with lock:
             for name, s in sites.items():
                 if not s["alerted"] and now - s["last"] > GRACE:
-                    s["down_since"] = s["last"]
-                    s["alerted"] = True
-                    enqueue(f"Se fue el internet ({name})",
-                            f"Dejaron de llegar los latidos de «{name}» desde {hora(s['last'])}. "
-                            f"Puede ser: internet/proveedor, luz, router o teléfono apagado.")
-                    save()
-            for p in list(pending):                       # reintentos de avisos fallidos
-                if send(p[0], p[1]) or p[2] >= 20:
-                    pending.remove(p)
-                else:
-                    p[2] += 1
+                    s["alerted"], s["down_since"], s["cause"] = True, s["last"], "SILENCIO"
+                    enqueue(msg_down(name, s, "SILENCIO", s["last"]))
+                    save(True)
+        if pending:
+            flush()
 
 
-def beat(name, gap):
+def poller():
+    """Atiende los comandos del bot. Solo responde al chat autorizado."""
+    if not (TG_TOKEN and TG_CHAT):
+        return
+    offset = 0
+    while True:
+        try:
+            r = tg("getUpdates", {"offset": offset, "timeout": 25}, timeout=35)
+            for u in r.get("result", []):
+                offset = u["update_id"] + 1
+                m = u.get("message") or {}
+                if str(m.get("chat", {}).get("id", "")) != str(TG_CHAT):
+                    continue
+                cmd = (m.get("text") or "").strip().split(" ")[0].split("@")[0].lower()
+                if cmd in ("/estado", "/status"):
+                    with lock:
+                        texto = msg_estado()
+                    send(texto)
+                elif cmd == "/panel":
+                    send("📊 Tu panel de monitoreo está aquí:" if panel_link() else "El panel aún no está configurado.")
+                elif cmd in ("/start", "/ayuda", "/help"):
+                    send("👋 <b>NetWatch</b>\nTe aviso cuando se cae el internet en tus lugares y cuando vuelve.\n\n"
+                         "/estado — situación actual\n/panel — abrir el panel\n/ayuda — esta ayuda", button=False)
+        except Exception as e:
+            print("poller:", e, flush=True)
+            time.sleep(5)
+
+
+def state_json():
     now = time.time()
-    with lock:
-        s = sites.setdefault(name, {"last": now, "down_since": None, "alerted": False, "beats": 0, "hist": []})
-        s["last"] = now
-        s["beats"] += 1
-        if s["alerted"] and s["down_since"]:
-            d = now - s["down_since"]
-            s["hist"] = ([[s["down_since"], now]] + s["hist"])[:30]
-            s["alerted"], s["down_since"] = False, None
-            enqueue(f"Internet volvió ({name})",
-                    f"Corte de {dur(d)} ({hora(now - d)} a {hora(now)}). Los latidos se reanudaron.")
-        elif gap > GRACE:   # el servidor se reinició/durmió durante el corte: lo cuenta la app
-            s["hist"] = ([[now - gap, now]] + s["hist"])[:30]
-            enqueue(f"Internet volvió ({name})",
-                    f"Estuvo ~{dur(gap)} sin latidos ({hora(now - gap)} a {hora(now)}).")
-        save()
-
-
-def page():
-    now = time.time()
-    rows = ""
+    out = []
     with lock:
         for name, s in sorted(sites.items()):
-            down = now - s["last"] > GRACE
-            estado = "🔴 SIN LATIDOS" if down else "🟢 en línea"
-            hist = "<br>".join(f"{hora(a)} → {hora(b)} ({dur(b - a)})" for a, b in s["hist"][:8]) or "—"
-            rows += (f"<tr><td><b>{escape(name)}</b></td><td>{estado}</td>"
-                     f"<td>hace {dur(now - s['last'])}</td><td>{s['beats']}</td><td>{hist}</td></tr>")
-    return ("<!DOCTYPE html><html lang='es'><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
-            "<meta http-equiv='refresh' content='15'><title>Oyente</title>"
-            "<style>body{font:15px system-ui;max-width:900px;margin:24px auto;padding:0 12px}"
-            "td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left;vertical-align:top}</style>"
-            f"<h2>Oyente de latidos</h2><p>Tiempo de gracia: {GRACE} s</p>"
-            "<table><tr><th>Lugar</th><th>Estado</th><th>Último latido</th><th>Latidos</th><th>Cortes</th></tr>"
-            f"{rows or '<tr><td colspan=5>Aún no llegan latidos.</td></tr>'}</table></html>")
+            lat = s["lat"][-360:]
+            step = max(1, len(lat) // 180)
+            down = is_down(s, now)
+            out.append({
+                "name": name, "status": "down" if down else "up", "last": s["last"], "first": s["first"],
+                "since": (s["down_since"] or s["last"]) if down else None, "cause": s["cause"] or ("SILENCIO" if down else None),
+                "info": s["info"], "beats": s["beats"], "span": now - s["first"],
+                "uptime24": uptime(s, 86400, now), "uptime7": uptime(s, 7 * 86400, now),
+                "outages24": outages_since(s, now - 86400, now),
+                "lat": lat[::step], "hist": s["hist"][:50],
+            })
+    return json.dumps({"now": now, "grace": GRACE, "tz": TZ.utcoffset(None).total_seconds() / 3600,
+                       "causas": {k: {"t": v[0], "d": v[1], "p": v[2]} for k, v in CAUSAS.items()}, "sites": out})
+
+
+def mini_page():
+    with lock:
+        msg = msg_estado().replace("<b>", "").replace("</b>", "")
+    return f"<!DOCTYPE html><meta charset=utf-8><meta http-equiv=refresh content=15><pre style='font:15px system-ui;padding:20px'>{escape(msg)}</pre>"
 
 
 class H(BaseHTTPRequestHandler):
@@ -169,29 +360,36 @@ class H(BaseHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(b)
 
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Max-Age", "600")
+        self.end_headers()
+
     def handle_any(self):
         u = urlparse(self.path)
         parts = [unquote(p) for p in u.path.strip("/").split("/")]
-        if parts == ["health"] or parts == [""]:
+        if parts in (["health"], [""]):
             return self.reply(200, "ok")
-        if len(parts) >= 2 and parts[0] in ("beat", "status", "test") and TOKEN \
+        if len(parts) >= 2 and parts[0] in ("beat", "event", "status", "test", "api") and TOKEN \
                 and hmac.compare_digest(parts[1], TOKEN):
-            if parts[0] == "beat" and len(parts) >= 3 and parts[2].strip():
-                q = parse_qs(u.query)
-                try:
-                    gap = float(q.get("gap", ["0"])[0])
-                except ValueError:
-                    gap = 0
-                beat(parts[2].strip()[:40], gap)
+            q = parse_qs(u.query)
+            if parts[0] in ("beat", "event") and len(parts) >= 3 and parts[2].strip():
+                (beat if parts[0] == "beat" else event)(parts[2].strip()[:40], q)
                 return self.reply(200, "ok")
+            if parts[0] == "api" and parts[2:3] == ["state"]:
+                return self.reply(200, state_json(), "application/json; charset=utf-8")
             if parts[0] == "status":
-                return self.reply(200, page(), "text/html; charset=utf-8")
+                return self.reply(200, mini_page(), "text/html; charset=utf-8")
             if parts[0] == "test":
-                ok = send("Prueba del oyente", "Si lees esto, los avisos del oyente funcionan.")
+                ok = send("✅ <b>NetWatch funciona</b>\nLos avisos de tu oyente están configurados correctamente.")
                 return self.reply(200 if ok else 502, "enviado" if ok else "falló el envío")
         return self.reply(404, "no encontrado")
 
@@ -203,10 +401,12 @@ if __name__ == "__main__":
         raise SystemExit("Define TOKEN (mínimo 16 caracteres) como variable de entorno.")
     load()
     now = time.time()
-    for s in sites.values():     # al arrancar, da a cada lugar un margen completo antes de alertar
-        s["last"] = max(s["last"], now) if not s["alerted"] else s["last"]
+    for s in sites.values():     # tras un reinicio, cada lugar recibe un margen completo antes de alertar
+        if not s["alerted"]:
+            s["last"] = now
     threading.Thread(target=watcher, daemon=True).start()
+    threading.Thread(target=poller, daemon=True).start()
     port = int(os.environ.get("PORT", "8080"))
-    print(f"Oyente en puerto {port} · gracia {GRACE}s · ntfy={'sí' if NTFY_TOPIC else 'no'} · "
-          f"telegram={'sí' if TG_TOKEN else 'no'}", flush=True)
+    print(f"NetWatch oyente · puerto {port} · gracia {GRACE}s · telegram={'sí' if TG_TOKEN else 'no'} · "
+          f"panel={'sí' if PANEL_URL else 'no'}", flush=True)
     ThreadingHTTPServer(("0.0.0.0", port), H).serve_forever()
