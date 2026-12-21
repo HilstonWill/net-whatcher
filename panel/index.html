@@ -13,61 +13,81 @@
 <style>
 :root{
   --bg:#eef1f0; --surface:#ffffff; --ink:#13201c; --ink2:#52625c; --line:#d6ddda; --grid:#e6ebe9;
-  --up:#0b8a5a; --up-bg:#e3f4ec; --down:#c4322a; --down-bg:#fbe9e7; --none:#dfe5e2; --lat:#2f5aa8;
+  --up:#0b8a5a; --up-bg:#e3f4ec; --down:#c4322a; --down-bg:#fbe9e7; --none:#dfe5e2; --lat:#2f5aa8; --warn:#9a5b00; --warn-bg:#fff1d9;
   --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif; --body:"Instrument Sans","Segoe UI",system-ui,sans-serif;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0c1311; --surface:#141d1a; --ink:#e7efeb; --ink2:#95a79f; --line:#26332e; --grid:#1d2824;
-  --up:#3ccb8e; --up-bg:#113126; --down:#ff6f61; --down-bg:#3a1714; --none:#222d29; --lat:#86aaf0;
+  --up:#3ccb8e; --up-bg:#113126; --down:#ff6f61; --down-bg:#3a1714; --none:#222d29; --lat:#86aaf0; --warn:#f0b24a; --warn-bg:#372a10;
 }}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 var(--body);font-variant-numeric:tabular-nums}
-.wrap{max-width:980px;margin:0 auto;padding:0 20px 64px}
-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 0}
-.brand{display:flex;align-items:center;gap:10px;font:700 21px/1 var(--display);letter-spacing:-.01em}
-.brand svg{width:30px;height:30px}
+.wrap{max-width:1000px;margin:0 auto;padding:0 20px 56px}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 0}
+.brand{display:flex;align-items:center;gap:10px;font:700 22px/1 var(--display);letter-spacing:-.01em}
+.brand svg{width:34px;height:34px}
 .hdr-r{display:flex;align-items:center;gap:14px;color:var(--ink2);font-size:14px}
-button,.btn{font:500 14px/1 var(--body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer}
+button,.btn{font:500 14px/1 var(--body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:11px 15px;cursor:pointer;transition:border-color .15s,background .15s}
 button:hover{border-color:var(--ink2)}
-button.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button.primary{background:var(--up);color:#fff;border-color:var(--up);font-weight:600}
+button.primary:hover{filter:brightness(1.08)}
+button.danger{color:var(--down)}
 :focus-visible{outline:3px solid var(--lat);outline-offset:2px}
 
-.banner{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--lat);border-radius:8px;padding:12px 16px;margin-bottom:18px;color:var(--ink2);font-size:15px}
+.banner{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--lat);border-radius:10px;padding:12px 16px;margin-bottom:18px;color:var(--ink2);font-size:15px}
 .banner.err{border-left-color:var(--down)}
 
+/* Resumen general */
+.hero{display:flex;flex-wrap:wrap;align-items:center;gap:22px 28px;padding:26px 28px;border-radius:20px;border:1px solid var(--up);background:var(--up-bg);margin-bottom:22px}
+.hero.down{border-color:var(--down);background:var(--down-bg)}
+.disc{position:relative;width:76px;height:76px;flex:none}
+.disc i{position:absolute;inset:0;border-radius:50%;background:var(--up);opacity:0}
+.disc b{position:absolute;inset:0;border-radius:50%;background:var(--up);color:#fff;display:grid;place-items:center;font:700 38px/1 var(--display)}
+.hero.down .disc i,.hero.down .disc b{background:var(--down)}
+.hero.live .disc i{animation:ring 2.4s ease-out infinite}
+@keyframes ring{0%{transform:scale(1);opacity:.5}100%{transform:scale(1.55);opacity:0}}
+@media (prefers-reduced-motion:reduce){.hero.live .disc i{animation:none}}
+.ht{flex:1 1 260px;min-width:0}
+.ht h1{margin:0;font:700 clamp(30px,6vw,50px)/1.04 var(--display);letter-spacing:-.03em;text-wrap:balance}
+.hero.down .ht h1{color:var(--down)} .hero.live .ht h1{color:var(--up)}
+.ht p{margin:8px 0 0;color:var(--ink2);font-size:16px}
+.hs{display:flex;gap:10px;flex-wrap:wrap;flex:1 1 100%}
+.hs .tile{background:color-mix(in srgb,var(--surface) 70%,transparent);flex:1 1 130px}
+
+.tile{border-radius:14px;padding:13px 15px;background:var(--bg)}
+.tile b{display:block;font:700 26px/1.1 var(--display);letter-spacing:-.02em}
+.tile span{color:var(--ink2);font-size:13.5px}
+
 /* Un lugar */
-.place{background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:22px;overflow:hidden}
+.place{background:var(--surface);border:1px solid var(--line);border-radius:20px;margin-bottom:22px;overflow:hidden}
 .place.down{border-color:var(--down)}
-.head{padding:26px 28px 6px}
-.name{display:flex;align-items:center;gap:10px;font:500 15px/1 var(--body);color:var(--ink2);margin-bottom:10px}
+.head{padding:24px 28px 6px}
+.name{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.name strong{font:600 17px/1 var(--body)}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--up);flex:none}
 .down .dot{background:var(--down)}
-.live .dot{animation:pulse 2s ease-out infinite}
-@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--up) 55%,transparent)}70%,100%{box-shadow:0 0 0 9px transparent}}
-@media (prefers-reduced-motion:reduce){.live .dot{animation:none}}
-h2{margin:0;font:700 clamp(28px,5.4vw,46px)/1.06 var(--display);letter-spacing:-.025em;text-wrap:balance}
+.pill{margin-left:auto;font-size:13px;font-weight:600;padding:5px 11px;border-radius:99px;background:var(--up-bg);color:var(--up)}
+.down .pill{background:var(--down-bg);color:var(--down)}
+h2{margin:0;font:700 clamp(24px,4.6vw,38px)/1.08 var(--display);letter-spacing:-.025em;text-wrap:balance}
 .sub{margin:10px 0 0;color:var(--ink2);font-size:16px}
 .sub b{color:var(--ink);font-weight:600}
 
-.cause{margin:20px 28px 0;padding:16px 18px;background:var(--down-bg);border-radius:10px}
+.cause{margin:20px 28px 0;padding:16px 18px;background:var(--down-bg);border-radius:14px}
 .cause h3{margin:0 0 4px;font:700 17px/1.3 var(--display)}
 .cause p{margin:0 0 10px;color:var(--ink2);font-size:15px}
 .cause ol{margin:0;padding-left:20px;font-size:15px}
 
 .sec{padding:24px 28px 0}
 .sec h4{margin:0 0 12px;font:600 14px/1 var(--body);color:var(--ink2)}
-.strip{display:flex;gap:2px;height:44px}
+.strip{display:flex;gap:2px;height:46px}
 .strip i{flex:1;border-radius:3px;background:var(--up);min-width:0}
 .strip i.down{background:var(--down)}
 .strip i.none{background:var(--none)}
 .strip i:hover{outline:2px solid var(--ink);outline-offset:1px}
 .axis{display:flex;justify-content:space-between;margin-top:8px;color:var(--ink2);font-size:13px}
 
-.facts{display:flex;flex-wrap:wrap;margin:26px 28px 0;border-top:1px solid var(--line)}
-.fact{flex:1 1 150px;padding:16px 16px 4px 0}
-.fact b{display:block;font:700 28px/1.1 var(--display);letter-spacing:-.02em}
-.fact span{color:var(--ink2);font-size:14px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:24px 28px 0}
 
 .chart{position:relative}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
@@ -76,7 +96,7 @@ h2{margin:0;font:700 clamp(28px,5.4vw,46px)/1.06 var(--display);letter-spacing:-
 .chart .ln{fill:none;stroke:var(--lat);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 .chart .cur{stroke:var(--ink2);stroke-width:1;stroke-dasharray:3 3}
 .chart .pt{fill:var(--lat);stroke:var(--surface);stroke-width:2}
-.empty{color:var(--ink2);font-size:15px;padding:18px 0}
+.empty{color:var(--ink2);font-size:15px;padding:6px 0 12px}
 
 .tw{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:15px;min-width:480px}
@@ -85,21 +105,45 @@ th{font:600 13px/1 var(--body);color:var(--ink2);text-align:left;padding:0 10px 
 td{padding:11px 10px 11px 0;border-top:1px solid var(--grid);vertical-align:top}
 .tag{display:inline-block;padding:2px 9px;border-radius:99px;font-size:13px;font-weight:500;background:var(--down-bg);color:var(--down)}
 .foot{height:26px}
+.credits{text-align:center;color:var(--ink2);font-size:13px;margin-top:8px}
 
-#tip{position:fixed;z-index:9;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:7px 10px;border-radius:7px;max-width:240px;opacity:0;transition:opacity .08s}
+#tip{position:fixed;z-index:99;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.4;padding:7px 10px;border-radius:7px;max-width:240px;opacity:0;transition:opacity .08s}
 #tip.on{opacity:1}
 
-.setup{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:32px 28px}
-.setup h2{font-size:clamp(26px,4.6vw,38px);margin-bottom:12px}
-.setup p{color:var(--ink2);max-width:60ch}
-code{font:13.5px ui-monospace,Consolas,monospace;background:var(--grid);padding:3px 7px;border-radius:5px;word-break:break-all}
-dialog{border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--ink);padding:26px;width:min(480px,92vw)}
-dialog::backdrop{background:rgba(0,0,0,.45)}
-dialog h3{margin:0 0 14px;font:700 22px/1.2 var(--display)}
-label{display:block;font-size:14px;color:var(--ink2);margin:14px 0 6px}
-input{width:100%;font:15px var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:11px 12px}
-.row{display:flex;gap:10px;justify-content:flex-end;margin-top:20px}
-@media (max-width:560px){.head{padding:22px 18px 4px}.sec{padding:22px 18px 0}.facts,.cause{margin-left:18px;margin-right:18px}.hide-s{display:none}}
+/* Conectar un teléfono */
+.connect{display:grid;grid-template-columns:auto 1fr;gap:26px;align-items:start}
+.qr{width:208px;height:208px;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#fff;flex:none}
+.qr svg{display:block;width:100%;height:100%}
+.steps{margin:0 0 16px;padding:0;list-style:none;counter-reset:s}
+.steps li{counter-increment:s;position:relative;padding:0 0 11px 38px;color:var(--ink2);font-size:15px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:-1px;width:26px;height:26px;border-radius:50%;background:var(--up-bg);color:var(--up);display:grid;place-items:center;font:700 14px var(--display)}
+.steps li b{color:var(--ink);font-weight:600}
+.addr{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:6px 6px 6px 14px}
+.addr code{flex:1;min-width:0;font:13.5px ui-monospace,Consolas,monospace;word-break:break-all;background:none;padding:0}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.note{color:var(--ink2);font-size:13.5px;margin:10px 0 0}
+.setup{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:34px 30px;margin-bottom:22px}
+.setup h2{margin-bottom:10px}
+.setup>p{color:var(--ink2);max-width:62ch;margin:0 0 24px}
+
+dialog{border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--ink);padding:0;width:min(720px,94vw);max-height:92vh}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.dh{display:flex;align-items:center;justify-content:space-between;padding:20px 26px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:1}
+.dh h3{margin:0;font:700 24px/1.2 var(--display)}
+.db{padding:6px 26px 26px}
+.db section{padding:20px 0;border-bottom:1px solid var(--grid)}
+.db section:last-child{border:0}
+.db h5{margin:0 0 4px;font:700 17px/1.3 var(--display)}
+.db h5+p{margin:0 0 14px;color:var(--ink2);font-size:14.5px}
+label{display:block;font-size:14px;color:var(--ink2);margin:12px 0 6px}
+input{width:100%;font:15px var(--body);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+.res{margin-top:10px;font-size:14.5px}
+.res.ok{color:var(--up)} .res.bad{color:var(--down)}
+@media (max-width:620px){
+  .connect{grid-template-columns:1fr}.qr{width:100%;max-width:260px;height:auto;aspect-ratio:1;margin:0 auto}
+  .head{padding:22px 18px 4px}.sec{padding:22px 18px 0}.facts,.cause{margin-left:18px;margin-right:18px}.hide-s{display:none}
+  .hero{padding:22px 18px}.setup{padding:26px 18px}.db{padding:4px 18px 22px}.dh{padding:16px 18px}
+}
 </style>
 </head>
 <body>
@@ -113,20 +157,16 @@ input{width:100%;font:15px var(--body);color:var(--ink);background:var(--bg);bor
   </header>
   <div id="msg"></div>
   <main id="app"></main>
+  <p class="credits">Se actualiza cada 5 segundos mientras esta pestaña está abierta.</p>
 </div>
 <div id="tip" role="tooltip"></div>
 
-<dialog id="dlg">
-  <form method="dialog" id="frm">
-    <h3>Conexión con tu oyente</h3>
-    <label for="f-api">Dirección del oyente</label>
-    <input id="f-api" type="url" placeholder="https://net-whatcher.onrender.com" required>
-    <label for="f-tok">Token</label>
-    <input id="f-tok" type="password" autocomplete="off" placeholder="El token de tu oyente" required>
-    <div class="row"><button type="button" id="cancel">Cancelar</button><button class="primary" value="ok">Guardar y conectar</button></div>
-  </form>
+<dialog id="dlg" aria-labelledby="dlg-t">
+  <div class="dh"><h3 id="dlg-t">Conexión</h3><button type="button" id="dx">Cerrar</button></div>
+  <div class="db" id="dbody"></div>
 </dialog>
 
+<script src="qr.js"></script>
 <script>
 "use strict";
 const API_DEFAULT = "https://net-whatcher.onrender.com";
@@ -138,9 +178,14 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
   if (h.get("t")) localStorage.nw_tok = h.get("t");
   if (h.get("api")) localStorage.nw_api = h.get("api");
   if (h.get("t") || h.get("api")) history.replaceState(null, "", location.pathname + location.search); })();
-const cfg = { get api(){ return (localStorage.nw_api || API_DEFAULT).replace(/\/+$/, ""); }, get tok(){ return localStorage.nw_tok || ""; } };
+const cfg = {
+  get api(){ return (localStorage.nw_api || API_DEFAULT).replace(/\/+$/, ""); },
+  get tok(){ return localStorage.nw_tok || ""; },
+  get lugar(){ return localStorage.nw_lugar || "Casa"; },
+  get beat(){ return `${this.api}/beat/${this.tok}`; },
+};
 
-let data = null, skew = 0, lastOk = 0, inflight = false;
+let data = null, skew = 0, lastOk = 0, inflight = false, reveal = false, shown = "";
 
 const fmtHora = ts => new Date(ts * 1000).toLocaleTimeString("es", {hour:"2-digit", minute:"2-digit"});
 const fmtFecha = ts => new Date(ts * 1000).toLocaleString("es", {day:"2-digit", month:"short", hour:"2-digit", minute:"2-digit"});
@@ -159,11 +204,39 @@ async function load(){
     $("#msg").innerHTML = ""; render();
   } catch (e) {
     $("#msg").innerHTML = e.message === "token"
-      ? `<div class="banner err"><b>El token no es válido.</b> Revisa la conexión con el botón «Conexión».</div>`
+      ? `<div class="banner err"><b>El token no es válido.</b> Corrígelo en «Conexión».</div>`
       : `<div class="banner err"><b>No se pudo contactar con el oyente.</b> ${data ? "Se muestran los últimos datos recibidos." : "Si estaba dormido, puede tardar hasta un minuto en despertar; se reintenta solo."}</div>`;
   } finally { clearTimeout(to); inflight = false; }
 }
 
+/* ---------- Código QR y bloque «Conectar un teléfono» ---------- */
+function qrSvg(text){
+  const q = qrcode(0, "M"); q.addData(text); q.make();
+  const n = q.getModuleCount(), m = 3; let d = "";
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c+m} ${r+m}h1v1h-1z`;
+  return `<svg viewBox="0 0 ${n+2*m} ${n+2*m}" shape-rendering="crispEdges" role="img" aria-label="Código QR con la dirección del oyente"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#13201c"/></svg>`;
+}
+const deepLink = () => `netwatch://setup?u=${encodeURIComponent(cfg.beat)}&n=${encodeURIComponent(cfg.lugar)}`;
+const masked = () => cfg.tok.length > 10 ? cfg.tok.slice(0, 4) + "••••••••" + cfg.tok.slice(-3) : "••••••";
+const shownBeat = () => `${cfg.api}/beat/${reveal ? cfg.tok : masked()}`;
+
+function connectBlock(){
+  return `<div class="connect">
+    <div class="qr">${qrSvg(deepLink())}</div>
+    <div>
+      <ol class="steps">
+        <li><b>Instala NetWatch</b> en un teléfono que se quede en el lugar, enchufado y conectado al WiFi.</li>
+        <li>Abre la app y pulsa <b>Pegar</b> tras copiar la dirección de abajo, o escanea este código con la cámara.</li>
+        <li>Pulsa <b>Guardar y probar</b> y luego <b>Iniciar monitoreo</b>. El lugar aparecerá aquí en menos de un minuto.</li>
+      </ol>
+      <div class="addr"><code id="addr">${esc(shownBeat())}</code><button type="button" data-act="reveal">${reveal ? "Ocultar" : "Mostrar"}</button></div>
+      <div class="btns"><button class="primary" type="button" data-act="copy">Copiar dirección</button></div>
+      <p class="note">La dirección contiene tu token secreto: no la compartas. Si la cámara no abre la app, usa «Copiar dirección» y «Pegar» en la app.</p>
+    </div>
+  </div>`;
+}
+
+/* ---------- Resumen y lugares ---------- */
 function strip(s, now){
   const B = 96, span = 86400, w = span / B, t0 = now - span, outs = s.hist.map(h => [h[0], h[1]]);
   if (s.status === "down") outs.push([s.since, now]);
@@ -188,7 +261,7 @@ function chart(s, idx){
   for (const p of pts){ d += (prev === null || p[0] - prev > 150 ? "M" : "L") + X(p[0]).toFixed(1) + " " + Y(p[1]).toFixed(1); prev = p[0]; }
   let g = "";
   for (let i = 0; i <= 3; i++){ const v = ymax * i / 3, y = Y(v); g += `<line class="gl" x1="${L}" x2="${W-R}" y1="${y}" y2="${y}"/><text x="${L-8}" y="${y+4}" text-anchor="end">${Math.round(v)}</text>`; }
-  g += `<text x="${L}" y="${H-6}">${fmtHora(x0)}</text><text x="${W-R}" y="${H-6}" text-anchor="end">${fmtHora(x1)}</text><text x="6" y="10" transform="rotate(-90 6 10)" text-anchor="end" style="display:none">ms</text>`;
+  g += `<text x="${L}" y="${H-6}">${fmtHora(x0)}</text><text x="${W-R}" y="${H-6}" text-anchor="end">${fmtHora(x1)}</text>`;
   return `<div class="chart" data-i="${idx}"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Latencia en milisegundos de las últimas horas"><g>${g}</g><path class="ln" d="${d}"/><g class="hv" style="display:none"><line class="cur" y1="${T}" y2="${H-B}"/><circle class="pt" r="4.5"/></g><rect x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent"/></svg></div>`;
 }
 
@@ -207,6 +280,25 @@ function attachChart(el, s){
   svg.addEventListener("pointerleave", () => { hv.style.display = "none"; hideTip(); });
 }
 
+function summary(){
+  const now = nowS(), S = data.sites, down = S.filter(s => s.status === "down"), n = S.length;
+  const cortes = S.reduce((a, s) => a + s.outages24, 0), ready = S.filter(s => s.span >= 3600);
+  const disp = ready.length ? (ready.reduce((a, s) => a + s.uptime24, 0) / ready.length).toFixed(2) + " %" : "—";
+  const last = Math.max(...S.map(s => s.last));
+  const title = down.length ? (n === 1 ? "Sin internet" : `${down.length} de ${n} lugares sin internet`) : "Todo en orden";
+  const sub = down.length
+    ? down.map(s => `<b>${esc(s.name)}</b> desde las ${fmtHora(s.since)}`).join(" · ")
+    : `${n === 1 ? esc(S[0].name) + " tiene" : "Los " + n + " lugares tienen"} internet. Último latido hace <b data-ago="${last}">${dur(now - last)}</b>.`;
+  return `<section class="hero ${down.length ? "down" : "live"}" aria-live="polite">
+    <div class="disc"><i></i><b>${down.length ? "!" : "✓"}</b></div>
+    <div class="ht"><h1>${title}</h1><p>${sub}</p></div>
+    <div class="hs">
+      <div class="tile"><b>${n}</b><span>${n === 1 ? "Lugar vigilado" : "Lugares vigilados"}</span></div>
+      <div class="tile"><b>${disp}</b><span>Disponibilidad 24 h</span></div>
+      <div class="tile"><b>${cortes}</b><span>${cortes === 1 ? "Corte" : "Cortes"} en 24 h</span></div>
+    </div></section>`;
+}
+
 function place(s, i){
   const now = nowS(), down = s.status === "down", info = s.info || {}, c = data.causas[s.cause] || data.causas.SILENCIO;
   const ago = now - s.last, ready = s.span >= 3600;
@@ -214,22 +306,22 @@ function place(s, i){
   const batNote = info.plug === 0 ? "Teléfono vigilante · con batería" : info.plug === 1 ? "Teléfono vigilante · enchufado" : "Teléfono vigilante";
   const lat = (!down && info.ms != null) ? `${Math.round(info.ms)} ms` : "—";
   const head = down
-    ? `<h2>${esc(s.name)} está sin internet desde las ${fmtHora(s.since)}.</h2><p class="sub">Lleva <b>${dur(now - s.since)}</b> sin conexión. Último latido a las ${fmtHora(s.last)}.</p>`
-    : `<h2>${esc(s.name)} tiene internet.</h2><p class="sub">Último latido hace <b data-ago="${s.last}">${dur(ago)}</b>${info.ms != null ? ` · ${Math.round(info.ms)} ms de latencia` : ""}.</p>`;
+    ? `<h2>Sin internet desde las ${fmtHora(s.since)}.</h2><p class="sub">Lleva <b>${dur(now - s.since)}</b> sin conexión. Último latido a las ${fmtHora(s.last)}.</p>`
+    : `<h2>Tiene internet.</h2><p class="sub">Último latido hace <b data-ago="${s.last}">${dur(ago)}</b>${info.ms != null ? ` · ${Math.round(info.ms)} ms de latencia` : ""}.</p>`;
   const cause = down ? `<div class="cause"><h3>${esc(c.t)}</h3><p>${esc(c.d)}</p><ol>${c.p.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>` : "";
   const rows = [];
   if (down) rows.push(`<tr><td>${fmtFecha(s.since)}</td><td><b>En curso</b></td><td>${dur(now - s.since)}</td><td><span class="tag">${esc((data.causas[s.cause]||c).t)}</span></td></tr>`);
   for (const h of s.hist.slice(0, 12)) rows.push(`<tr><td>${fmtFecha(h[0])}</td><td>${fmtFecha(h[1])}</td><td>${dur(h[1]-h[0])}</td><td><span class="tag">${esc((data.causas[h[2]]||data.causas.SILENCIO).t)}</span></td></tr>`);
   return `<section class="place ${down ? "down" : "live"}" aria-label="${esc(s.name)}">
-    <div class="head"><div class="name"><span class="dot"></span>${esc(s.name)}</div>${head}</div>
+    <div class="head"><div class="name"><span class="dot"></span><strong>${esc(s.name)}</strong><span class="pill">${down ? "Sin internet" : "En línea"}</span></div>${head}</div>
     ${cause}
     <div class="sec"><h4>Últimas 24 horas</h4><div class="strip" role="img" aria-label="Línea de tiempo de 24 horas: verde en línea, rojo sin internet">${strip(s, now)}</div><div class="axis"><span>hace 24 h</span><span>hace 12 h</span><span>ahora</span></div></div>
     <div class="facts">
-      <div class="fact"><b>${ready ? s.uptime24.toFixed(2) + " %" : "—"}</b><span>${ready ? "Disponibilidad 24 h" : "Disponibilidad (calculando)"}</span></div>
-      <div class="fact"><b>${ready ? s.uptime7.toFixed(2) + " %" : "—"}</b><span>Disponibilidad 7 días</span></div>
-      <div class="fact"><b>${s.outages24}</b><span>${s.outages24 === 1 ? "Corte" : "Cortes"} en 24 h</span></div>
-      <div class="fact"><b>${lat}</b><span>Latencia actual</span></div>
-      <div class="fact"><b>${bat}</b><span>${batNote}</span></div>
+      <div class="tile"><b>${ready ? s.uptime24.toFixed(2) + " %" : "—"}</b><span>${ready ? "Disponibilidad 24 h" : "Disponibilidad (calculando)"}</span></div>
+      <div class="tile"><b>${ready ? s.uptime7.toFixed(2) + " %" : "—"}</b><span>Disponibilidad 7 días</span></div>
+      <div class="tile"><b>${s.outages24}</b><span>${s.outages24 === 1 ? "Corte" : "Cortes"} en 24 h</span></div>
+      <div class="tile"><b>${lat}</b><span>Latencia actual</span></div>
+      <div class="tile"><b>${bat}</b><span>${batNote}</span></div>
     </div>
     <div class="sec"><h4>Latencia reciente (ms)</h4>${chart(s, i)}</div>
     <div class="sec"><h4>Historial de cortes</h4>${rows.length ? `<div class="tw"><table><thead><tr><th>Inicio</th><th>Fin</th><th>Duración</th><th>Causa</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>` : `<div class="empty">Sin cortes registrados. Todo en orden.</div>`}</div>
@@ -238,10 +330,14 @@ function place(s, i){
 
 function render(){
   const app = $("#app");
+  let html;
   if (!data.sites.length){
-    app.innerHTML = `<section class="setup"><h2>Conectado. Falta el primer latido.</h2><p>El oyente funciona, pero todavía no recibe señales de ningún lugar. Instala NetWatch en un teléfono que se quede en el lugar, conectado al WiFi, y pega esta dirección en la app:</p><p><code>${esc(cfg.api)}/beat/${esc(cfg.tok)}</code></p></section>`; return;
+    html = `<section class="setup"><h2>Conectado. Falta tu primer teléfono.</h2><p>El oyente funciona, pero todavía no recibe señales de ningún lugar. Sigue estos pasos para empezar a vigilar tu internet.</p>${connectBlock()}</section>`;
+  } else {
+    html = summary() + data.sites.map(place).join("");
   }
-  app.innerHTML = data.sites.map(place).join("");
+  if (html === shown) return;     // sin cambios: no tocar el DOM
+  shown = html; app.innerHTML = html;
   app.querySelectorAll(".chart").forEach(el => attachChart(el, data.sites[+el.dataset.i]));
   app.querySelectorAll("[data-tip]").forEach(el => {
     el.addEventListener("pointermove", ev => showTip(ev.clientX, ev.clientY, el.dataset.tip));
@@ -254,17 +350,66 @@ function showTip(x, y, html){ tip.innerHTML = html; tip.classList.add("on");
   const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth - w - 8, Math.max(8, x + 14)) + "px"; tip.style.top = (y + 16) + "px"; }
 function hideTip(){ tip.classList.remove("on"); }
 
+/* ---------- Diálogo «Conexión» ---------- */
+function dlgHtml(){
+  if (!cfg.tok) return `<section><h5>Conecta tu panel con tu oyente</h5><p>Necesitas la dirección de tu oyente y su token. Se guardan solo en este navegador.</p>${formCred()}</section>`;
+  return `<section><h5>Conectar un teléfono</h5><p>Cada teléfono que añadas aparece como un lugar distinto.</p>
+      <label for="f-lugar">Nombre del lugar (va dentro del código QR)</label>
+      <input id="f-lugar" value="${esc(cfg.lugar)}" maxlength="40" autocomplete="off" style="margin-bottom:18px">
+      <div id="qrbox">${connectBlock()}</div></section>
+    <section><h5>Avisos de Telegram</h5><p>Envía un mensaje de prueba al chat configurado en tu oyente.</p>
+      <button type="button" data-act="test">Enviar aviso de prueba</button><div class="res" id="tres" role="status"></div></section>
+    <section><h5>Cambiar conexión</h5><p>Solo si moviste tu oyente a otro servidor o cambiaste el token.</p>${formCred()}
+      <div class="btns"><button type="button" class="danger" data-act="forget">Olvidar este navegador</button></div></section>`;
+}
+function formCred(){
+  return `<label for="f-api">Dirección del oyente</label><input id="f-api" type="url" value="${esc(cfg.api)}" placeholder="https://net-whatcher.onrender.com">
+    <label for="f-tok">Token</label><input id="f-tok" type="password" autocomplete="off" value="${esc(cfg.tok)}" placeholder="El token de tu oyente">
+    <div class="btns"><button class="primary" type="button" data-act="save">Guardar y conectar</button></div>`;
+}
+function openDlg(){ reveal = false; $("#dbody").innerHTML = dlgHtml(); $("#dlg").showModal(); }
+$("#cfg").onclick = openDlg;
+$("#dx").onclick = () => $("#dlg").close();
+$("#dlg").addEventListener("click", e => { if (e.target === $("#dlg")) $("#dlg").close(); });
+
+async function copy(text){
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) {
+    const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select();
+    let ok = false; try { ok = document.execCommand("copy"); } catch (e2) {} t.remove(); return ok; }
+}
+function redrawConnect(){ const b = $("#qrbox") || document.querySelector(".setup .connect")?.parentElement; if (!b) return;
+  if ($("#qrbox")) $("#qrbox").innerHTML = connectBlock(); else { shown = ""; render(); } }
+
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-act]"); if (!b) return;
+  const act = b.dataset.act;
+  if (act === "reveal"){ reveal = !reveal; redrawConnect(); }
+  else if (act === "copy"){ const ok = await copy(cfg.beat); b.textContent = ok ? "¡Copiada!" : "No se pudo copiar"; setTimeout(() => { b.textContent = "Copiar dirección"; }, 1800); }
+  else if (act === "save"){
+    const api = $("#f-api").value.trim(), tok = $("#f-tok").value.trim();
+    if (!/^https?:\/\//.test(api) || tok.length < 8){ alert_("Revisa la dirección (debe empezar por https://) y el token."); return; }
+    localStorage.nw_api = api; localStorage.nw_tok = tok; data = null; shown = ""; $("#dlg").close(); load();
+  }
+  else if (act === "forget"){ localStorage.removeItem("nw_tok"); localStorage.removeItem("nw_api"); localStorage.removeItem("nw_lugar"); data = null; shown = ""; $("#dlg").close(); showSetup(); }
+  else if (act === "test"){
+    const r = $("#tres"); r.className = "res"; r.textContent = "Enviando… si el oyente estaba dormido puede tardar hasta un minuto.";
+    try { const x = await fetch(`${cfg.api}/test/${encodeURIComponent(cfg.tok)}`, {cache:"no-store"});
+      if (x.ok){ r.className = "res ok"; r.textContent = "Listo: revisa tu Telegram, debe llegar un mensaje."; }
+      else if (x.status === 404){ r.className = "res bad"; r.textContent = "El oyente respondió, pero el token no es correcto."; }
+      else { r.className = "res bad"; r.textContent = "El oyente funciona, pero no pudo enviar el mensaje de Telegram."; }
+    } catch (e) { r.className = "res bad"; r.textContent = "No se pudo contactar con el oyente."; }
+  }
+});
+document.addEventListener("input", ev => {
+  if (ev.target.id === "f-lugar"){ localStorage.nw_lugar = ev.target.value.trim() || "Casa"; const q = document.querySelector("#qrbox .qr"); if (q) q.innerHTML = qrSvg(deepLink()); }
+});
+function alert_(t){ let e = $("#dbody .res.bad.top"); if (!e){ e = document.createElement("div"); e.className = "res bad top"; $("#dbody").prepend(e); } e.textContent = t; }
+
 function showSetup(){
   if (cfg.tok) return;
-  $("#app").innerHTML = `<section class="setup"><h2>Conecta tu panel con tu oyente.</h2><p>Necesitas la dirección de tu oyente y su token. El token se guarda solo en este navegador.</p><p><button class="primary" id="go" type="button">Conectar</button></p></section>`;
+  $("#app").innerHTML = `<section class="setup"><h2>Conecta tu panel con tu oyente.</h2><p>Necesitas la dirección de tu oyente y su token. El token se guarda solo en este navegador. Si abres el panel desde el botón del bot de Telegram, esto se hace solo.</p><button class="primary" id="go" type="button">Conectar</button></section>`;
   $("#go").onclick = openDlg;
 }
-function openDlg(){ $("#f-api").value = cfg.api; $("#f-tok").value = cfg.tok; $("#dlg").showModal(); }
-$("#cfg").onclick = openDlg;
-$("#cancel").onclick = () => $("#dlg").close();
-$("#frm").addEventListener("submit", () => {
-  localStorage.nw_api = $("#f-api").value.trim(); localStorage.nw_tok = $("#f-tok").value.trim(); data = null; load();
-});
 
 // Reloj en vivo: «hace N s» y estado de actualización
 setInterval(() => {
