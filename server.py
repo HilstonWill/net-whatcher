@@ -2,22 +2,28 @@
 """
 NetWatch · oyente de latidos (servidor propio, sin dependencias).
 
-Cada dispositivo vigilante (la app Android) llama:
-  GET /beat/<TOKEN>/<lugar>?ms=&bat=&plug=&gap=      latido cada ~30 s
-  GET /event/<TOKEN>/<lugar>?diag=&since=&bat=&plug= el teléfono vio el corte y avisa por datos móviles
+Cada dispositivo vigilante (la app Android) llama, con su CLAVE de dispositivo (o el TOKEN maestro):
+  GET /beat/<CLAVE>/<lugar>?ms=&bat=&plug=&gap=      latido cada ~30 s
+  GET /event/<CLAVE>/<lugar>?diag=&since=&bat=&plug= el teléfono vio el corte y avisa por datos móviles
 Si el servidor deja de oír latidos GRACE_S segundos, avisa por Telegram.
-Panel y bot:
-  GET /api/<TOKEN>/state     JSON para el panel web (CORS abierto, protegido por el token)
-  GET /status/<TOKEN>        panel mínimo HTML
-  GET /test/<TOKEN>          aviso de prueba
+Administración (con una SESIÓN del login, o el TOKEN maestro):
+  POST /login                JSON {user, pass} -> {session, exp}
+  GET /api/<SESION>/state    JSON para el panel web (CORS abierto)
+  GET /keys/<SESION>/new?label=Casa   genera una clave de dispositivo nueva
+  GET /status/<SESION>       panel mínimo HTML
+  GET /test/<SESION>         aviso de prueba
   Bot de Telegram: /estado /panel /ayuda   (solo responde a TG_CHAT)
+
+Las claves de dispositivo y las sesiones se firman con HMAC derivado de TOKEN: no se guardan en disco,
+así que sobreviven a reinicios. Cambiar TOKEN invalida todas las claves y sesiones.
 
 Variables de entorno:
   TOKEN (obligatoria, >=16)   GRACE_S (def. 90)      CHECK_EVERY_S (def. 5)
+  ADMIN_USER (def. admin)     ADMIN_PASS (para entrar al panel con usuario y contraseña)
   TG_TOKEN, TG_CHAT           PANEL_URL (botón «Ver panel»; opcional)
   TZ_OFFSET_H (def. -5)       DATA_DIR  PORT
 """
-import hmac, json, os, threading, time
+import base64, hashlib, hmac, json, os, secrets, threading, time
 from datetime import datetime, timedelta, timezone
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -25,6 +31,9 @@ from urllib.parse import urlparse, parse_qs, unquote
 import urllib.request
 
 TOKEN = os.environ.get("TOKEN", "")
+ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
+ADMIN_PASS = os.environ.get("ADMIN_PASS", "")
+SESSION_H = 12
 GRACE = int(os.environ.get("GRACE_S", "90"))
 EVERY = float(os.environ.get("CHECK_EVERY_S", "5"))
 TG_TOKEN = os.environ.get("TG_TOKEN", "")
@@ -351,6 +360,64 @@ def mini_page():
     return f"<!DOCTYPE html><meta charset=utf-8><meta http-equiv=refresh content=15><pre style='font:15px system-ui;padding:20px'>{escape(msg)}</pre>"
 
 
+
+# ---------- Autenticación sin estado (HMAC derivado de TOKEN) ----------
+def eq(a, b):
+    return hmac.compare_digest(str(a).encode(), str(b).encode())
+
+
+def _sig(msg):
+    k = hashlib.sha256(("nw|" + TOKEN).encode()).digest()
+    return hmac.new(k, msg.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def _b64(t):
+    return base64.urlsafe_b64encode(t.encode()).decode().rstrip("=")
+
+
+def make_session():
+    exp = int(time.time() + SESSION_H * 3600)
+    return f"s.{exp}.{_sig(f'sess|{exp}')}", exp
+
+
+def ok_session(c):
+    p = c.split(".")
+    return len(p) == 3 and p[0] == "s" and p[1].isdigit() and int(p[1]) > time.time() and eq(p[2], _sig(f"sess|{p[1]}"))
+
+
+def make_key(label):
+    lb, nonce = _b64(label[:40]), secrets.token_hex(4)
+    return f"nw.{lb}.{nonce}.{_sig(f'dev|{lb}|{nonce}')}"
+
+
+def ok_key(c):
+    p = c.split(".")
+    return len(p) == 4 and p[0] == "nw" and eq(p[3], _sig(f"dev|{p[1]}|{p[2]}"))
+
+
+def is_master(c):
+    return bool(TOKEN) and eq(c, TOKEN)
+
+
+def auth_admin(c):
+    return is_master(c) or ok_session(c)
+
+
+def auth_device(c):
+    return is_master(c) or ok_key(c)
+
+
+_fails = {}   # ip -> (intentos, primer intento)
+
+
+def throttled(ip):
+    n, t = _fails.get(ip, (0, 0))
+    if time.time() - t > 600:
+        _fails.pop(ip, None)
+        return False
+    return n >= 8
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -373,14 +440,42 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Max-Age", "600")
         self.end_headers()
 
+    def login(self):
+        ip = (self.headers.get("X-Forwarded-For", "").split(",")[0].strip()) or self.client_address[0]
+        if not ADMIN_PASS:
+            return self.reply(503, "el inicio de sesión no está configurado en el oyente")
+        if throttled(ip):
+            return self.reply(429, "demasiados intentos; espera 10 minutos")
+        try:
+            n = min(int(self.headers.get("Content-Length", "0")), 1024)
+            body = json.loads(self.rfile.read(n) or b"{}")
+            user, pw = str(body.get("user", "")), str(body.get("pass", ""))
+        except Exception:
+            return self.reply(400, "solicitud no válida")
+        ok_u, ok_p = eq(user, ADMIN_USER), eq(pw, ADMIN_PASS)
+        if ok_u and ok_p:
+            _fails.pop(ip, None)
+            ses, exp = make_session()
+            return self.reply(200, json.dumps({"session": ses, "exp": exp}), "application/json; charset=utf-8")
+        n0, t0 = _fails.get(ip, (0, time.time()))
+        _fails[ip] = (n0 + 1, t0)
+        time.sleep(1)
+        return self.reply(401, "usuario o contraseña incorrectos")
+
     def handle_any(self):
         u = urlparse(self.path)
         parts = [unquote(p) for p in u.path.strip("/").split("/")]
         if parts in (["health"], [""]):
             return self.reply(200, "ok")
-        if len(parts) >= 2 and parts[0] in ("beat", "event", "status", "test", "api") and TOKEN \
-                and hmac.compare_digest(parts[1], TOKEN):
+        if parts == ["login"] and self.command == "POST":
+            return self.login()
+        admin = bool(parts) and parts[0] in ("status", "test", "api", "keys")
+        if len(parts) >= 2 and parts[0] in ("beat", "event", "status", "test", "api", "keys") and TOKEN \
+                and (auth_admin(parts[1]) if admin else auth_device(parts[1])):
             q = parse_qs(u.query)
+            if parts[0] == "keys" and parts[2:3] == ["new"]:
+                label = (q.get("label", [""])[0].strip() or "Casa")[:40]
+                return self.reply(200, json.dumps({"key": make_key(label), "label": label}), "application/json; charset=utf-8")
             if parts[0] in ("beat", "event") and len(parts) >= 3 and parts[2].strip():
                 (beat if parts[0] == "beat" else event)(parts[2].strip()[:40], q)
                 return self.reply(200, "ok")
