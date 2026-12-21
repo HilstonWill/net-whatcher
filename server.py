@@ -34,6 +34,7 @@ TOKEN = os.environ.get("TOKEN", "")
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
 ADMIN_PASS = os.environ.get("ADMIN_PASS", "")
 SESSION_H = 12
+VERSION = "2.1"
 GRACE = int(os.environ.get("GRACE_S", "90"))
 EVERY = float(os.environ.get("CHECK_EVERY_S", "5"))
 TG_TOKEN = os.environ.get("TG_TOKEN", "")
@@ -350,7 +351,7 @@ def state_json():
                 "outages24": outages_since(s, now - 86400, now),
                 "lat": lat[::step], "hist": s["hist"][:50],
             })
-    return json.dumps({"now": now, "grace": GRACE, "tz": TZ.utcoffset(None).total_seconds() / 3600,
+    return json.dumps({"now": now, "grace": GRACE, "tg": bool(TG_TOKEN and TG_CHAT), "ver": VERSION, "check_s": EVERY, "tz": TZ.utcoffset(None).total_seconds() / 3600,
                        "causas": {k: {"t": v[0], "d": v[1], "p": v[2]} for k, v in CAUSAS.items()}, "sites": out})
 
 
@@ -408,6 +409,7 @@ def auth_device(c):
 
 
 _fails = {}   # ip -> (intentos, primer intento)
+_last_test = [0.0]   # evita inundar Telegram con avisos de prueba
 
 
 def throttled(ip):
@@ -469,9 +471,9 @@ class H(BaseHTTPRequestHandler):
             return self.reply(200, "ok")
         if parts == ["login"] and self.command == "POST":
             return self.login()
-        admin = bool(parts) and parts[0] in ("status", "test", "api", "keys")
+        admin = bool(parts) and parts[0] in ("status", "api", "keys")   # /test también la usa la app con su clave
         if len(parts) >= 2 and parts[0] in ("beat", "event", "status", "test", "api", "keys") and TOKEN \
-                and (auth_admin(parts[1]) if admin else auth_device(parts[1])):
+                and (auth_admin(parts[1]) if admin else (auth_device(parts[1]) or (parts[0] == "test" and auth_admin(parts[1])))):
             q = parse_qs(u.query)
             if parts[0] == "keys" and parts[2:3] == ["new"]:
                 label = (q.get("label", [""])[0].strip() or "Casa")[:40]
@@ -484,6 +486,10 @@ class H(BaseHTTPRequestHandler):
             if parts[0] == "status":
                 return self.reply(200, mini_page(), "text/html; charset=utf-8")
             if parts[0] == "test":
+                now_t = time.time()
+                if now_t - _last_test[0] < 15:
+                    return self.reply(429, "espera unos segundos")
+                _last_test[0] = now_t
                 ok = send("✅ <b>NetWatch funciona</b>\nLos avisos de tu oyente están configurados correctamente.")
                 return self.reply(200 if ok else 502, "enviado" if ok else "falló el envío")
         return self.reply(404, "no encontrado")
