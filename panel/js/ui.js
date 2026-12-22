@@ -39,7 +39,7 @@ export function placeCard(s){
   const lat = (!down && info.ms != null) ? `${Math.round(info.ms)} ms` : "—";
   const bat = info.bat != null && info.bat >= 0 ? `${Math.round(info.bat)} %` : "—";
   return `<a class="pcard ${down ? "down" : "live"}" href="#/lugares/${encodeURIComponent(s.name)}">
-    <div class="name"><span class="dot"></span><strong>${esc(s.name)}</strong><span class="pill">${down ? "Sin internet" : "En línea"}</span></div>
+    <div class="name"><span class="dot"></span><strong>${esc(s.name)}</strong>${info.wifi ? `<span class="wifi" title="Red WiFi vigilada">${esc(info.wifi)}</span>` : ""}<span class="pill">${down ? "Sin internet" : "En línea"}</span></div>
     ${strip(s, now, true)}
     <div class="mini">
       <div><b>${ready ? s.uptime24.toFixed(2) + " %" : "—"}</b><span>Disponibilidad 24 h</span></div>

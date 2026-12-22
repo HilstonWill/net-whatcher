@@ -28,7 +28,7 @@ function list(){
   return `<div class="devs">${d.sites.map(s => {
     const i = s.info || {}, off = s.status === "down";
     const bat = i.bat != null && i.bat >= 0 ? ` · batería ${Math.round(i.bat)} %${i.plug === 1 ? " (enchufado)" : ""}` : "";
-    return `<div class="dev ${off ? "off" : ""}"><div class="ic">${icons.dispositivos}</div><div class="t"><b>${esc(s.name)}</b><span>Último latido hace ${dur(now - s.last)}${bat}</span></div><span class="tag ${off ? "" : "ok"}">${off ? "Sin internet" : "Activo"}</span></div>`;
+    return `<div class="dev ${off ? "off" : ""}"><div class="ic">${icons.dispositivos}</div><div class="t"><b>${esc(s.name)}${i.wifi ? ` · WiFi ${esc(i.wifi)}` : ""}</b><span>Último latido hace ${dur(now - s.last)}${bat}</span></div><span class="tag ${off ? "" : "ok"}">${off ? "Sin internet" : "Activo"}</span></div>`;
   }).join("")}</div>`;
 }
 

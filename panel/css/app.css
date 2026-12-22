@@ -193,3 +193,4 @@ td{padding:11px 10px 11px 0;border-top:1px solid var(--grid);vertical-align:top}
   .head{padding:22px 18px 4px}.sec{padding:22px 18px 0}.facts,.cause{margin-left:18px;margin-right:18px}
   .hero{padding:22px 18px}.card{padding:20px 18px}.places{grid-template-columns:1fr}.kv{grid-template-columns:1fr}
 }
+.wifi{font-size:12px;font-weight:600;color:var(--ink2);background:var(--bg2,rgba(127,127,127,.12));border-radius:999px;padding:2px 9px;margin-left:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%}

@@ -11,7 +11,7 @@ function detail(data, s, idx){
   const lat = (!down && info.ms != null) ? `${Math.round(info.ms)} ms` : "—";
   const head = down
     ? `<h2>Sin internet desde las ${fmtHora(s.since)}.</h2><p class="sub">Lleva <b>${dur(now - s.since)}</b> sin conexión. Último latido a las ${fmtHora(s.last)}.</p>`
-    : `<h2>Tiene internet.</h2><p class="sub">Último latido hace <b data-ago="${s.last}">${dur(now - s.last)}</b>${info.ms != null ? ` · ${Math.round(info.ms)} ms de latencia` : ""}.</p>`;
+    : `<h2>Tiene internet.</h2><p class="sub">Último latido hace <b data-ago="${s.last}">${dur(now - s.last)}</b>${info.ms != null ? ` · ${Math.round(info.ms)} ms de latencia` : ""}${info.wifi ? ` · red WiFi <b>${esc(info.wifi)}</b>` : ""}.</p>`;
   const cause = down ? `<div class="cause"><h3>${esc(c.t)}</h3><p>${esc(c.d)}</p><ol>${c.p.map(x => `<li>${esc(x)}</li>`).join("")}</ol></div>` : "";
   const rows = [];
   if (down) rows.push({ini: s.since, fin: null, causa: s.cause || "SILENCIO"});

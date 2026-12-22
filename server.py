@@ -3,7 +3,7 @@
 NetWatch · oyente de latidos (servidor propio, sin dependencias).
 
 Cada dispositivo vigilante (la app Android) llama, con su CLAVE de dispositivo (o el TOKEN maestro):
-  GET /beat/<CLAVE>/<lugar>?ms=&bat=&plug=&gap=      latido cada ~30 s
+  GET /beat/<CLAVE>/<lugar>?ms=&bat=&plug=&gap=&wifi=  latido cada ~30 s
   GET /event/<CLAVE>/<lugar>?diag=&since=&bat=&plug= el teléfono vio el corte y avisa por datos móviles
 Si el servidor deja de oír latidos GRACE_S segundos, avisa por Telegram.
 Administración (con una SESIÓN del login, o el TOKEN maestro):
@@ -34,7 +34,7 @@ TOKEN = os.environ.get("TOKEN", "")
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
 ADMIN_PASS = os.environ.get("ADMIN_PASS", "")
 SESSION_H = 12
-VERSION = "2.1"
+VERSION = "2.2"
 GRACE = int(os.environ.get("GRACE_S", "90"))
 EVERY = float(os.environ.get("CHECK_EVERY_S", "5"))
 TG_TOKEN = os.environ.get("TG_TOKEN", "")
@@ -194,7 +194,8 @@ def enqueue(html):
 def msg_down(name, s, diag, desde):
     titulo, detalle, pasos = CAUSAS.get(diag, CAUSAS["SILENCIO"])
     info = s.get("info", {})
-    lineas = [f"🔴 <b>Sin internet · {escape(name)}</b>", "",
+    red = f" ({escape(info['wifi'])})" if info.get("wifi") else ""
+    lineas = [f"🔴 <b>Sin internet · {escape(name)}</b>{red}", "",
               f"<b>{escape(titulo)}</b>", escape(detalle), "",
               f"🕐 Desde las <b>{hora(desde)}</b> (hace {dur(time.time() - desde)})"]
     if info.get("bat") is not None:
@@ -211,7 +212,7 @@ def msg_up(name, s, ini, fin, diag):
     titulo = CAUSAS.get(diag or "SILENCIO", CAUSAS["SILENCIO"])[0]
     hoy = now - 86400
     return "\n".join([
-        f"🟢 <b>Internet restablecido · {escape(name)}</b>", "",
+        f"🟢 <b>Internet restablecido · {escape(name)}</b>" + (f" ({escape(s['info']['wifi'])})" if s.get("info", {}).get("wifi") else ""), "",
         f"⏱ Duración del corte: <b>{dur(fin - ini)}</b>",
         f"🕐 {hora(ini)} → {hora(fin)}",
         f"🔎 Causa: {escape(titulo)}", "",
@@ -229,10 +230,12 @@ def msg_estado():
         info = s.get("info", {})
         if is_down(s, now):
             desde = s["down_since"] or s["last"]
-            out.append(f"🔴 <b>{escape(name)}</b> · sin internet desde las {hora(desde)} ({dur(now - desde)})")
+            wf = f" 📶 {escape(info['wifi'])}" if info.get("wifi") else ""
+            out.append(f"🔴 <b>{escape(name)}</b>{wf} · sin internet desde las {hora(desde)} ({dur(now - desde)})")
         else:
             ms = f" · {int(info['ms'])} ms" if info.get("ms") is not None else ""
-            out.append(f"🟢 <b>{escape(name)}</b> · en línea{ms} · último latido hace {dur(now - s['last'])}")
+            wf = f" 📶 {escape(info['wifi'])}" if info.get("wifi") else ""
+            out.append(f"🟢 <b>{escape(name)}</b>{wf} · en línea{ms} · último latido hace {dur(now - s['last'])}")
         out.append(f"      Disponibilidad 24 h: {disp(s, 86400, now)} · 7 d: {disp(s, 7 * 86400, now)}")
     return "\n".join(out)
 
@@ -248,6 +251,9 @@ def touch_info(s, q):
         v = num(q, k, cast)
         if v is not None:
             s["info"][k] = v
+    w = (q.get("wifi", [""])[0] or "").strip()[:40]
+    if w:
+        s["info"]["wifi"] = w
 
 
 def beat(name, q):
