@@ -28,12 +28,12 @@ function list(){
   return `<div class="devs">${d.sites.map(s => {
     const i = s.info || {}, off = s.status === "down";
     const bat = i.bat != null && i.bat >= 0 ? ` · batería ${Math.round(i.bat)} %${i.plug === 1 ? " (enchufado)" : ""}` : "";
-    return `<div class="dev ${off ? "off" : ""}"><div class="ic">${icons.dispositivos}</div><div class="t"><b>${esc(s.name)}${i.wifi ? ` · WiFi ${esc(i.wifi)}` : ""}</b><span>Último latido hace ${dur(now - s.last)}${bat}</span></div><span class="tag ${off ? "" : "ok"}">${off ? "Sin internet" : "Activo"}</span></div>`;
+    return `<div class="dev ${off ? "off" : ""}"><div class="ic">${icons.dispositivos}</div><div class="t"><b>${esc(s.name)}</b><span>${i.dev ? esc(i.dev) + " · " : ""}${i.wifi ? "WiFi " + esc(i.wifi) + " · " : ""}Último latido hace ${dur(now - s.last)}${bat}</span></div><span class="tag ${off ? "" : "ok"}">${off ? "Sin internet" : "Activo"}</span></div>`;
   }).join("")}</div>`;
 }
 
 export default {
-  id: "dispositivos", label: "Dispositivos", icon: "dispositivos", live: false, needs: false,
+  id: "dispositivos", group: "Administración", label: "Dispositivos", icon: "dispositivos", live: false, needs: false,
   head: () => ({title: "Dispositivos", sub: "Conecta los teléfonos que vigilan cada lugar."}),
   render(){
     return `<section class="card"><h3>1 · Instala la aplicación</h3><p class="lead">NetWatch es una app de Android que se queda en el lugar a vigilar y envía un latido cada 30 segundos.</p>

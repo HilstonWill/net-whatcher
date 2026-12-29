@@ -1,5 +1,5 @@
 // Arranque: inicio de sesión, estructura con menú lateral, rutas por hash y sondeo de datos.
-import {$, $$, esc, cfg, store, bus, load, login, dur, nowS} from "./core.js";
+import {$, $$, esc, cfg, store, bus, load, login, dur, nowS, theme} from "./core.js";
 import {wire} from "./charts.js";
 import {icons} from "./ui.js";
 import dashboard from "./views/dashboard.js";
@@ -11,7 +11,8 @@ import ajustes from "./views/ajustes.js";
 
 // Para añadir un apartado nuevo: crea js/views/<nombre>.js y agrégalo a esta lista.
 const views = [dashboard, lugares, cortes, dispositivos, alertas, ajustes];
-const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0b8a5a"/><path d="M4 17h6l3-8 5 15 3-7h7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const MARK = `<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 17h6l3-8 5 15 3-7h7" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const LOGO = `<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#3155e7"/><path d="M4 17h6l3-8 5 15 3-7h7" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const root = $("#root");
 let current = null, arg = "", lastHtml = "", hadData = false, started = false, inApp = false;
 
@@ -34,13 +35,18 @@ function showLogin(msg = ""){
 /* ---------- Estructura con menú lateral ---------- */
 function showApp(){
   inApp = true; lastHtml = ""; hadData = false;
+  const groups = [...new Set(views.map(v => v.group))];
   root.innerHTML = `<div class="app">
-    <aside class="side" id="side"><div class="logo">${LOGO}NetWatch</div>
-      <nav class="nav" id="nav" aria-label="Secciones">${views.map((v, i) => `${i === views.length - 1 ? '<div class="sep"></div>' : ""}<a href="#/${v.id}" data-id="${v.id}">${icons[v.icon]}${v.label}</a>`).join("")}</nav>
+    <aside class="side" id="side"><div class="brand"><span class="mark">${MARK}</span><div><b>NetWatch</b><small>Monitor de internet</small></div></div>
+      <nav class="nav" id="nav" aria-label="Secciones">${groups.map(g => `<p class="ntitle">${g}</p>${views.filter(v => v.group === g).map(v => `<a href="#/${v.id}" data-id="${v.id}">${icons[v.icon]}${v.label}</a>`).join("")}`).join("")}</nav>
       <div class="side-foot" id="foot"></div></aside>
     <div class="scrim" id="scrim"></div>
-    <div class="main"><div class="topbar"><button id="burger" type="button" aria-label="Abrir menú">${icons.menu}</button><b>NetWatch</b></div>
-      <div id="msg" style="padding-top:14px"></div><div id="ph"></div><main id="view"></main></div></div>`;
+    <div class="main"><header class="topbar"><button id="burger" class="ib" type="button" aria-label="Abrir menú">${icons.menu}</button>
+      <div class="bc"><span id="bc-sec"></span><b id="bc-title"></b></div>
+      <div class="tb-right"><span class="chip" id="chip"></span><button id="themebtn" class="themebtn" type="button" aria-label="Cambiar tema" title="Cambiar tema">${icons.moon}</button>
+        <div class="who"><span class="av">AD</span><div><b>${esc(cfg.user || "admin")}</b><small>Administrador</small></div></div></div></header>
+      <div class="content"><div id="msg"></div><div id="ph"></div><main id="view"></main></div></div></div>`;
+  $("#themebtn").onclick = () => { const dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme:dark)").matches); theme.set(dark ? "light" : "dark"); };
   $("#burger").onclick = () => document.body.classList.toggle("menu");
   $("#scrim").onclick = () => document.body.classList.remove("menu");
   $("#nav").onclick = () => document.body.classList.remove("menu");
@@ -68,6 +74,7 @@ function paint(force){
   const h = current.head(ctx);
   $("#ph").innerHTML = `<div class="page-h"><div>${h.crumb ? `<a class="crumb" href="${h.crumb.href}">${esc(h.crumb.text)}</a>` : ""}<h1>${esc(h.title)}</h1><p>${esc(h.sub || "")}</p></div></div>`;
   document.title = `${h.title} · NetWatch`;
+  const bs = $("#bc-sec"), bt = $("#bc-title"); if (bs){ bs.textContent = current.group; bt.textContent = current.label; }
   const html = current.needs && !store.data
     ? `<div class="card"><p class="empty" style="margin:0">Cargando datos del oyente… si estaba dormido puede tardar hasta un minuto.</p></div>`
     : current.render(ctx);
@@ -87,11 +94,14 @@ function tick(){
   $$("[data-ago]").forEach(e => { e.textContent = dur(nowS() - +e.dataset.ago); });
   const f = $("#foot"); if (!f) return;
   const ago = store.lastOk ? Math.max(0, Math.round((Date.now() - store.lastOk) / 1000)) : null;
-  f.innerHTML = `<b><span class="live-dot ${store.error ? "off" : ""}"></span>${store.error ? "Sin conexión" : ago === null ? "Conectando…" : "Conectado"}</b>${ago === null ? "Esperando datos" : `Actualizado hace ${ago} s`}`;
+  const est = store.error ? "Sin conexión" : ago === null ? "Conectando…" : "Conectado", sub = ago === null ? "Esperando datos" : `Actualizado hace ${ago} s`;
+  f.innerHTML = `<b><span class="live-dot ${store.error ? "off" : ""}"></span>${est}</b>${sub}`;
+  const c = $("#chip"); if (c) c.innerHTML = `<span class="live-dot ${store.error ? "off" : ""}"></span>${est} · ${sub.toLowerCase()}`;
 }
 
 bus.addEventListener("data", () => { if (!inApp) return; banner(); paint(false); if (current?.onData && store.data) current.onData($("#view"), {data: store.data, arg}); tick(); });
 bus.addEventListener("auth", ev => showLogin(ev.detail?.manual ? "" : "Tu sesión venció o la clave cambió. Entra de nuevo."));
 window.addEventListener("hashchange", route);
+document.addEventListener("click", ev => { const r = ev.target.closest("tr[data-href]"); if (r && !ev.target.closest("a")) location.hash = r.dataset.href; });
 
 if (cfg.cred){ showApp(); load(); } else showLogin();

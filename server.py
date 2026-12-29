@@ -34,7 +34,7 @@ TOKEN = os.environ.get("TOKEN", "")
 ADMIN_USER = os.environ.get("ADMIN_USER", "admin")
 ADMIN_PASS = os.environ.get("ADMIN_PASS", "")
 SESSION_H = 12
-VERSION = "2.2"
+VERSION = "2.3"
 GRACE = int(os.environ.get("GRACE_S", "90"))
 EVERY = float(os.environ.get("CHECK_EVERY_S", "5"))
 TG_TOKEN = os.environ.get("TG_TOKEN", "")
@@ -221,6 +221,19 @@ def msg_up(name, s, ini, fin, diag):
     ])
 
 
+def msg_nuevo(name, s):
+    info = s.get("info", {})
+    lineas = [f"🆕 <b>Lugar conectado · {escape(name)}</b>", ""]
+    if info.get("dev"):
+        lineas.append(f"📱 Teléfono: {escape(info['dev'])}")
+    if info.get("wifi"):
+        lineas.append(f"📶 Red WiFi: {escape(info['wifi'])}")
+    if info.get("bat") is not None:
+        lineas.append(f"🔋 Batería: {int(info['bat'])} %")
+    lineas += ["", "Ya lo vigilo. Te aviso si pierde internet."]
+    return "\n".join(lineas)
+
+
 def msg_estado():
     now = time.time()
     if not sites:
@@ -251,19 +264,23 @@ def touch_info(s, q):
         v = num(q, k, cast)
         if v is not None:
             s["info"][k] = v
-    w = (q.get("wifi", [""])[0] or "").strip()[:40]
-    if w:
-        s["info"]["wifi"] = w
+    for k, n in (("wifi", 40), ("dev", 40)):
+        w = (q.get(k, [""])[0] or "").strip()[:n]
+        if w:
+            s["info"][k] = w
 
 
 def beat(name, q):
     now = time.time()
     gap = num(q, "gap", float, 0) or 0
     with lock:
+        nuevo = name not in sites
         s = sites.setdefault(name, new_site(now))
         s["last"] = now
         s["beats"] += 1
         touch_info(s, q)
+        if nuevo:
+            enqueue(msg_nuevo(name, s))
         if "ms" in s["info"]:
             s["lat"].append([int(now), round(s["info"]["ms"])])
             del s["lat"][:-LAT_KEEP]
@@ -289,8 +306,11 @@ def event(name, q):
     diag = diag if diag in CAUSAS else "ISP"
     since = num(q, "since", float, now) or now
     with lock:
+        nuevo = name not in sites
         s = sites.setdefault(name, new_site(now))
         touch_info(s, q)
+        if nuevo:
+            enqueue(msg_nuevo(name, s))
         if s["alerted"]:
             s["cause"] = diag          # ya avisado por silencio: afina la causa para el aviso de recuperación
         else:

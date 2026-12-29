@@ -18,6 +18,7 @@ export const cfg = {
   get ses(){ return (+localStorage.nw_exp || 0) * 1000 > Date.now() ? (localStorage.nw_ses || "") : ""; },
   get cred(){ return this.ses || this.tok; },
   get exp(){ return +localStorage.nw_exp || 0; },
+  get user(){ return localStorage.nw_user || ""; },
   get lugar(){ return localStorage.nw_lugar || "Casa"; },
   set lugar(v){ localStorage.nw_lugar = v; },
 };
@@ -59,7 +60,7 @@ export async function load(){
 export async function login(user, pass){
   try {
     const x = await fetch(`${cfg.api}/login`, {method: "POST", body: JSON.stringify({user, pass}), cache: "no-store"});
-    if (x.ok){ const j = await x.json(); localStorage.nw_ses = j.session; localStorage.nw_exp = j.exp; return {ok: true}; }
+    if (x.ok){ const j = await x.json(); localStorage.nw_ses = j.session; localStorage.nw_exp = j.exp; localStorage.nw_user = user; return {ok: true}; }
     return {ok: false, msg: x.status === 401 ? "Usuario o contraseña incorrectos."
       : x.status === 429 ? "Demasiados intentos. Espera 10 minutos."
       : x.status === 503 ? "El oyente aún no tiene configurado el inicio de sesión."

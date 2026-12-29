@@ -5,7 +5,7 @@ import {allOutages, outageTable} from "../ui.js";
 let filtro = "";
 
 export default {
-  id: "cortes", label: "Cortes", icon: "cortes", live: false, needs: true,
+  id: "cortes", group: "Monitoreo", label: "Cortes", icon: "cortes", live: false, needs: true,
   head: () => ({title: "Cortes", sub: "Todos los cortes de internet que se han detectado."}),
   render({data}){
     const all = allOutages(data), rows = filtro ? all.filter(r => r.lugar === filtro) : all;

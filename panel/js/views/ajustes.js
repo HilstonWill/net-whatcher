@@ -4,7 +4,7 @@ import {$, cfg, store, theme, copy, esc, clearAuth, bus} from "../core.js";
 const fmtExp = e => new Date(e * 1000).toLocaleString("es", {day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit"});
 
 export default {
-  id: "ajustes", label: "Ajustes", icon: "ajustes", live: false, needs: false,
+  id: "ajustes", group: "Administración", label: "Ajustes", icon: "ajustes", live: false, needs: false,
   head: () => ({title: "Ajustes", sub: "Apariencia, cuenta y datos del servidor."}),
   render(){
     const t = theme.get(), d = store.data;

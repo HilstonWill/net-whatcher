@@ -10,43 +10,51 @@ export const icons = {
   dispositivos: I('<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>'),
   alertas: I('<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
   ajustes: I('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  wifi: I('<path d="M2 9a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r=".8"/>'),
+  ok: I('<circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 9.5"/>'),
+  warn: I('<path d="M12 3 2.5 20h19L12 3z"/><path d="M12 10v5M12 18v.1"/>'),
+  chart: I('<path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/>'),
+  moon: I('<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/>'),
+  logout: I('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>'),
   menu: I('<path d="M4 6h16M4 12h16M4 18h16"/>'),
 };
 
 export const causeTitle = (data, k) => esc((data.causas[k] || data.causas.SILENCIO).t);
 
+const kpi = (cls, ico, val, label) => `<div class="kpi ${cls}"><div class="ico">${icons[ico]}</div><div><b>${val}</b><span>${label}</span></div></div>`;
+
+/** Franja de estado + indicadores de la parte alta del panel. */
 export function summary(data){
   const now = nowS(), S = data.sites, down = S.filter(s => s.status === "down"), n = S.length;
   const cortes = S.reduce((a, s) => a + s.outages24, 0), ready = S.filter(s => s.span >= 3600);
   const disp = ready.length ? (ready.reduce((a, s) => a + s.uptime24, 0) / ready.length).toFixed(2) + " %" : "—";
   const last = Math.max(...S.map(s => s.last));
-  const title = down.length ? (n === 1 ? "Sin internet" : `${down.length} de ${n} lugares sin internet`) : "Todo en orden";
-  const sub = down.length
-    ? down.map(s => `<b>${esc(s.name)}</b> desde las ${fmtHora(s.since)}`).join(" · ")
-    : `${n === 1 ? esc(S[0].name) + " tiene" : "Los " + n + " lugares tienen"} internet. Último latido hace <b data-ago="${last}">${dur(now - last)}</b>.`;
-  return `<section class="hero ${down.length ? "down" : "live"}" aria-live="polite">
-    <div class="disc"><i></i><b>${down.length ? "!" : "✓"}</b></div>
-    <div class="ht"><h2>${title}</h2><p>${sub}</p></div>
-    <div class="hs">
-      <div class="tile"><b>${n}</b><span>${n === 1 ? "Lugar vigilado" : "Lugares vigilados"}</span></div>
-      <div class="tile"><b>${disp}</b><span>Disponibilidad 24 h</span></div>
-      <div class="tile"><b>${cortes}</b><span>${cortes === 1 ? "Corte" : "Cortes"} en 24 h</span></div>
-    </div></section>`;
+  const band = down.length
+    ? `<div class="alert" role="alert"><span class="pulse"></span><div><b>${down.length === n && n === 1 ? "Sin internet" : `${down.length} de ${n} lugares sin internet`}</b> · ${down.map(s => `${esc(s.name)} desde las ${fmtHora(s.since)}`).join(" · ")}</div></div>`
+    : `<div class="okbar">${icons.ok.replace("<svg", '<svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"')}<span>Todo en orden · último latido hace <span data-ago="${last}">${dur(now - last)}</span></span></div>`;
+  return band + `<div class="kpis">
+    ${kpi("info", "lugares", n, n === 1 ? "Lugar vigilado" : "Lugares vigilados")}
+    ${kpi(down.length ? "bad" : "", down.length ? "warn" : "ok", n - down.length, "En línea ahora")}
+    ${kpi("", "chart", disp, "Disponibilidad 24 h")}
+    ${kpi(cortes ? "warn" : "", "cortes", cortes, cortes === 1 ? "Corte en 24 h" : "Cortes en 24 h")}</div>`;
 }
 
-export function placeCard(s){
-  const now = nowS(), down = s.status === "down", info = s.info || {}, ready = s.span >= 3600;
-  const lat = (!down && info.ms != null) ? `${Math.round(info.ms)} ms` : "—";
-  const bat = info.bat != null && info.bat >= 0 ? `${Math.round(info.bat)} %` : "—";
-  return `<a class="pcard ${down ? "down" : "live"}" href="#/lugares/${encodeURIComponent(s.name)}">
-    <div class="name"><span class="dot"></span><strong>${esc(s.name)}</strong>${info.wifi ? `<span class="wifi" title="Red WiFi vigilada">${esc(info.wifi)}</span>` : ""}<span class="pill">${down ? "Sin internet" : "En línea"}</span></div>
-    ${strip(s, now, true)}
-    <div class="mini">
-      <div><b>${ready ? s.uptime24.toFixed(2) + " %" : "—"}</b><span>Disponibilidad 24 h</span></div>
-      <div><b>${lat}</b><span>Latencia</span></div>
-      <div><b>${bat}</b><span>Batería</span></div>
-    </div>
-    <div class="more">${down ? `Sin conexión hace <b>${dur(now - s.since)}</b>` : `Último latido hace <span data-ago="${s.last}">${dur(now - s.last)}</span>`} · Ver detalle</div></a>`;
+/** Tabla de lugares: una fila por teléfono vigilante. */
+export function placesTable(data, title = "Estado de los lugares", sub = "Un teléfono vigilante por lugar. Toca una fila para ver el detalle."){
+  const now = nowS();
+  const rows = data.sites.map(s => {
+    const down = s.status === "down", i = s.info || {}, ready = s.span >= 3600;
+    const lat = (!down && i.ms != null) ? `${Math.round(i.ms)} ms` : "—";
+    const bat = i.bat != null && i.bat >= 0 ? `${Math.round(i.bat)} %${i.plug === 1 ? " ⚡" : ""}` : "—";
+    return `<tr data-href="#/lugares/${encodeURIComponent(s.name)}">
+      <td><div class="pl"><span class="dot"></span><div><b>${esc(s.name)}</b><small>${i.dev ? esc(i.dev) : "Teléfono"}</small></div></div></td>
+      <td>${i.wifi ? `<span class="wifi">${esc(i.wifi)}</span>` : "—"}</td>
+      <td><span class="st ${down ? "down" : ""}">${down ? "Sin internet" : "En línea"}</span></td>
+      <td>${ready ? s.uptime24.toFixed(2) + " %" : "—"}</td><td>${lat}</td><td>${bat}</td>
+      <td>${down ? `Sin conexión hace <b>${dur(now - s.since)}</b>` : `hace <span data-ago="${s.last}">${dur(now - s.last)}</span>`}</td></tr>`;
+  }).join("");
+  return `<section class="card ptable"><div class="card-h"><div><h3>${esc(title)}</h3><p>${esc(sub)}</p></div></div>
+    <div class="tw"><table><thead><tr><th>Lugar</th><th>Red WiFi</th><th>Estado</th><th>Disp. 24 h</th><th>Latencia</th><th>Batería</th><th>Último latido</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
 }
 
 /** Filas de la tabla de cortes. `rows`: [{lugar?, ini, fin|null, causa}] */

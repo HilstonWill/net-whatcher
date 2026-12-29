@@ -2,7 +2,7 @@
 import {$, store, sendTest, dur} from "../core.js";
 
 export default {
-  id: "alertas", label: "Alertas", icon: "alertas", live: false, needs: false,
+  id: "alertas", group: "Administración", label: "Alertas", icon: "alertas", live: false, needs: false,
   head: () => ({title: "Alertas", sub: "Cómo y cuándo te avisamos cuando se cae el internet."}),
   render(){
     const d = store.data, tg = d ? d.tg : null, grace = d ? d.grace : 90;

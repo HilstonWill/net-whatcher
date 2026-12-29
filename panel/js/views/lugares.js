@@ -1,7 +1,7 @@
 // Vista «Lugares»: lista de lugares y, con un nombre en la ruta, el detalle completo de uno.
 import {esc, fmtHora, dur, nowS} from "../core.js";
 import {strip, chart} from "../charts.js";
-import {placeCard, outageTable, causeTitle} from "../ui.js";
+import {placesTable, outageTable, causeTitle} from "../ui.js";
 
 function detail(data, s, idx){
   const now = nowS(), down = s.status === "down", info = s.info || {}, c = data.causas[s.cause] || data.causas.SILENCIO;
@@ -33,10 +33,10 @@ function detail(data, s, idx){
 }
 
 export default {
-  id: "lugares", label: "Lugares", icon: "lugares", live: true, needs: true,
+  id: "lugares", group: "Monitoreo", label: "Lugares", icon: "lugares", live: true, needs: true,
   head({arg}){ return arg ? {crumb: {href: "#/lugares", text: "← Todos los lugares"}, title: arg, sub: "Detalle de este lugar."} : {title: "Lugares", sub: "Cada teléfono vigilante aparece como un lugar."}; },
   render({data, arg}){
-    if (!arg) return data.sites.length ? `<div class="places">${data.sites.map(placeCard).join("")}</div>`
+    if (!arg) return data.sites.length ? placesTable(data, "Lugares vigilados")
       : `<section class="card"><p class="lead" style="margin:0">Aún no hay lugares. <a href="#/dispositivos">Conecta un teléfono</a> y aparecerá aquí.</p></section>`;
     const i = data.sites.findIndex(s => s.name === arg);
     return i < 0 ? `<section class="card"><p class="lead" style="margin:0">No existe un lugar llamado «${esc(arg)}». <a href="#/lugares">Ver todos</a></p></section>` : detail(data, data.sites[i], i);
