@@ -3,7 +3,7 @@ import {summary, placesTable, allOutages, outageTable} from "../ui.js";
 
 export default {
   id: "dashboard", group: "Monitoreo", label: "Panel", icon: "dashboard", live: true, needs: true,
-  head: () => ({title: "Panel", sub: "El estado de todos tus lugares, en tiempo real."}),
+  head: () => ({hide: true, title: "Panel"}),
   render({data}){
     if (!data.sites.length) return `<section class="card"><h3>Todavía no hay ningún lugar</h3>
       <p class="lead">El oyente funciona, pero aún no recibe latidos de ningún teléfono. Conecta el primero para empezar a vigilar tu internet.</p>
@@ -11,7 +11,6 @@ export default {
     const outs = allOutages(data).slice(0, 5);
     return summary(data)
       + placesTable(data)
-      + `<section class="card"><h3>Últimos cortes</h3><p class="lead">Los cinco más recientes de todos tus lugares.</p>${outageTable(data, outs, true)}
-         ${outs.length ? `<div class="btns"><a class="btn" href="#/cortes">Ver todos los cortes</a></div>` : ""}</section>`;
+      + `<section class="sect"><div class="sect-h"><h3>Últimos cortes</h3>${outs.length ? `<a href="#/cortes">Ver todos</a>` : ""}</div>${outageTable(data, outs, true)}</section>`;
   },
 };
